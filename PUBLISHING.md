@@ -97,9 +97,11 @@ Only what the viewer needs (~25 MB): `index.html`, `data/sites_index.js`,
 published; add `cp -r data/csv site/data/csv` to the "Assemble site" step if
 you also want the CSVs downloadable from the site.
 
-## If USGS retires the legacy service
+## Data source
 
-The scripts use `waterservices.usgs.gov` (the classic NWIS REST services). USGS
-is gradually migrating to `api.waterdata.usgs.gov`. If a scheduled run ever
-starts failing with 410/redirect errors, the fix is confined to the two URL
-constants at the top of `download_ga_discharge.py` (`BASE`, `SITE_SERVICE`).
+The scripts use the USGS Water Data APIs (`api.waterdata.usgs.gov/ogcapi/v1`),
+which replaced the legacy WaterServices (`waterservices.usgs.gov`,
+decommissioned 2027-02-22). Each nightly run applies only what changed since
+the previous run, so it makes a handful of requests - well inside the
+anonymous rate limit. An optional `USGS_API_KEY` repository secret (free, from
+https://api.waterdata.usgs.gov/signup) raises the limit further.

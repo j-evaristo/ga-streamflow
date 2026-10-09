@@ -9,23 +9,21 @@ Florida, including those just downstream of the state line — with an
 interactive offline viewer. To publish the viewer on the web
 with automatic daily updates from USGS, see **[PUBLISHING.md](PUBLISHING.md)**.
 
-**Retrieved:** 2026-07-09 from the USGS National Water Information System (NWIS)
-daily-values web service (`waterservices.usgs.gov/nwis/dv`), parameter code
-**00060** (discharge, cubic feet per second).
+**Source:** USGS Water Data APIs (`api.waterdata.usgs.gov`), daily values of
+parameter code **00060** (discharge, cubic feet per second), updated nightly.
 
 ## Contents
 
 | Path | What it is |
 |---|---|
 | `ga_streamflow_explorer.html` | **Interactive viewer** — open directly in any browser (double-click; no server needed). Keep the `data/` folder next to it. |
-| `data/csv/USGS_<site>.csv` | Daily values per station, long format: `site_no, date, stat_cd, discharge_cfs, qualifiers, method_id, method_desc` (qualifiers: `A`=approved, `P`=provisional, `e`=estimated). 499 files, ~5.42 M rows. |
+| `data/csv/USGS_<site>.csv` | Daily values per station, long format: `site_no, date, stat_cd, discharge_cfs, qualifiers, method_id, method_desc` (qualifiers: `A`=approved, `P`=provisional, `e`=estimated; `method_id` is the USGS time-series id). 607 files, ~6.3 M rows. |
 | `data/sites_metadata.csv` | One row per station: name, coordinates, county, HUC, drainage area, altitude, period of record, record counts, stat codes, provisional/estimated counts. |
-| `data/raw/ga_sites_expanded.rdb` | Original USGS site file (expanded metadata, tab-delimited RDB). |
-| `data/raw/ga_series_catalog.rdb` | Original USGS series catalog (period of record per series). |
-| `data/raw/json/<site>.json` | Raw, unmodified web-service responses (provenance). |
+| `data/raw/ga_sites_expanded.rdb`, `fl_border_sites_expanded.rdb` | Station metadata from the USGS Water Data APIs, in the legacy NWIS RDB column layout. |
+| `data/raw/series.json` | The daily time series included (id, statistic, period of record, label). |
+| `data/state/sync_state.json` | Nightly update watermark and reconcile position. |
 | `data/sites_index.js`, `data/sites/` | Compact data files used by the viewer. |
-| `data/download_log.csv` | Per-site download status (all 499 `ok`). |
-| `download_ga_discharge.py` | Script that downloaded the data (re-run to refresh). |
+| `download_ga_discharge.py`, `waterdata.py` | Scripts that update the data from the USGS Water Data APIs. |
 | `build_viewer_data.py` | Script that rebuilds the viewer data files from the CSVs. |
 
 ## Dataset summary
@@ -52,7 +50,7 @@ daily-values web service (`waterservices.usgs.gov/nwis/dv`), parameter code
 ## Refreshing the data
 
 ```
-python download_ga_discharge.py   # refreshes the site catalog + re-downloads all daily values through today
+python download_ga_discharge.py   # applies everything USGS changed since the last run
 python build_viewer_data.py       # rebuilds the viewer data files
 ```
 
@@ -65,6 +63,22 @@ The CSVs keep every method, labeled by `method_id`/`method_desc`; the viewer
 plots one canonical series per statistic — the most complete method's record,
 gap-filled from the others.
 
+## Data source and update method
+
+Data come from the USGS Water Data APIs (`api.waterdata.usgs.gov/ogcapi/v1`),
+which replaced the legacy WaterServices (decommissioned 2027-02-22). The full
+record of every station is kept in the nightly `dataset` release; each night's
+run applies only what USGS added or changed since the previous run (new days,
+approvals and revisions of any age, withdrawn values) and re-reads a rolling
+slice of stations in full, so every record is re-verified against USGS about
+every two months. See `waterdata.py`.
+
+The legacy WaterServices served about 11,800 values that the new APIs do
+not (mostly approved history before a series' current period of record).
+They are kept, marked by a legacy `method_id` rather than a USGS time-series id,
+and the final WaterServices-era archive is preserved unchanged as the
+`legacy-final` release.
+
 **Note:** recent values are provisional and subject to revision by USGS.
-Cite as: U.S. Geological Survey, National Water Information System (NWISWeb),
-accessed 2026-07-09.
+Cite as: U.S. Geological Survey, National Water Information System, accessed
+via the USGS Water Data APIs.

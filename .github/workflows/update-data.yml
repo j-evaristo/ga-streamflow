@@ -29,10 +29,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Download all GA daily discharge from USGS
+      - name: Update GA daily discharge from the USGS Water Data APIs
         run: python download_ga_discharge.py
         env:
-          DV_RETRY_BUDGET_MIN: "12"   # straggler retry rounds before the archive fallback
+          USGS_API_KEY: ${{ secrets.USGS_API_KEY }}   # optional; raises the API rate limit
         timeout-minutes: 40
 
       - name: Build viewer data files
@@ -51,9 +51,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tar -czf /tmp/dataset.tar.gz -C data csv sites_metadata.csv raw/ga_sites_expanded.rdb raw/ga_series_catalog.rdb raw/fl_border_sites_expanded.rdb raw/fl_border_series_catalog.rdb
+          tar -czf /tmp/dataset.tar.gz -C data csv sites_metadata.csv state raw/series.json $(cd data && ls raw/*.rdb)
           gh release view dataset >/dev/null 2>&1 ||             gh release create dataset --title "Complete dataset (CSV)"               --notes "Nightly-refreshed archive of all station CSVs and metadata. Source: USGS NWIS; recent values provisional."
-          gh release upload dataset /tmp/dataset.tar.gz --clobber
+          # upload under a temporary name, then swap it in, so a failed upload
+          # never leaves the release without an archive
+          cp /tmp/dataset.tar.gz /tmp/dataset-next.tar.gz
+          gh release upload dataset /tmp/dataset-next.tar.gz --clobber
+          assets=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/dataset" --jq '.assets[] | "\(.id) \(.name)"')
+          old=$(echo "$assets" | awk '$2 == "dataset.tar.gz" {print $1}')
+          new=$(echo "$assets" | awk '$2 == "dataset-next.tar.gz" {print $1}')
+          if [ -n "$old" ]; then gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$old"; fi
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/assets/$new" -f name=dataset.tar.gz > /dev/null
           echo "dataset release updated"
 
       # Per-attempt artifact name: reruns share the run's artifact namespace,
