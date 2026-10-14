@@ -8,7 +8,8 @@ archive; each run applies only what USGS added or changed since the previous
 run (see waterdata.py). Outputs:
 
   data/csv/USGS_<site>.csv         long-format CSV: site_no, date, stat_cd,
-                                   discharge_cfs, qualifiers, method_id, method_desc
+                                   discharge_cfs, qualifiers, method_id, method_desc,
+                                   parm_cd (00060 discharge; 72137 tide-filtered)
   data/raw/ga_sites_expanded.rdb
   data/raw/fl_border_sites_expanded.rdb  site metadata (legacy RDB column layout)
   data/raw/series.json             in-scope daily series (method_id = time series id)
@@ -26,13 +27,16 @@ STATE_FIPS = "13"
 # have gages that USGS files under Florida even where the stream IS the state
 # line - e.g. 02228500 St Marys at Moniac - plus near-border downstream gages.
 BORDER_BBOX = "-85.30,30.20,-81.40,31.00"
+# Daily discharge (00060) and, at tidal stations, tide-filtered discharge
+# (72137) - the meaningful net flow where tides reverse the current.
+PARAMETERS = ["00060", "72137"]
 USER_AGENT = "GA-discharge-research/2.0 (+https://github.com/j-evaristo/ga-streamflow; contact: evaristo@uga.edu)"
 OBSOLETE = ["ga_series_catalog.rdb", "fl_border_series_catalog.rdb"]   # legacy WaterServices files no longer produced
 
 
 def main():
     pipeline = waterdata.Pipeline(
-        ROOT, "streamflow", STATE_FIPS, ["00060"], USER_AGENT,
+        ROOT, "streamflow", STATE_FIPS, PARAMETERS, USER_AGENT,
         rdb_files={"ga_sites_expanded.rdb": "state",
                    "fl_border_sites_expanded.rdb": "extra"},
         extra_bbox=BORDER_BBOX,

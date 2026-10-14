@@ -10,14 +10,15 @@ interactive offline viewer. To publish the viewer on the web
 with automatic daily updates from USGS, see **[PUBLISHING.md](PUBLISHING.md)**.
 
 **Source:** USGS Water Data APIs (`api.waterdata.usgs.gov`), daily values of
-parameter code **00060** (discharge, cubic feet per second), updated nightly.
+parameter code **00060** (discharge) and, at tidal stations, **72137**
+(tide-filtered discharge), in cubic feet per second, updated nightly.
 
 ## Contents
 
 | Path | What it is |
 |---|---|
 | `ga_streamflow_explorer.html` | **Interactive viewer** — open directly in any browser (double-click; no server needed). Keep the `data/` folder next to it. |
-| `data/csv/USGS_<site>.csv` | Daily values per station, long format: `site_no, date, stat_cd, discharge_cfs, qualifiers, method_id, method_desc` (qualifiers: `A`=approved, `P`=provisional, `e`=estimated; `method_id` is the USGS time-series id). 607 files, ~6.3 M rows. |
+| `data/csv/USGS_<site>.csv` | Daily values per station, long format: `site_no, date, stat_cd, discharge_cfs, qualifiers, method_id, method_desc, parm_cd` (`parm_cd` 00060 = discharge, 72137 = tide-filtered discharge; qualifiers: `A`=approved, `P`=provisional, `e`=estimated; `method_id` is the USGS time-series id). 607 files, ~6.3 M rows. |
 | `data/sites_metadata.csv` | One row per station: name, coordinates, county, HUC, drainage area, altitude, period of record, record counts, stat codes, provisional/estimated counts. |
 | `data/raw/ga_sites_expanded.rdb`, `fl_border_sites_expanded.rdb` | Station metadata from the USGS Water Data APIs, in the legacy NWIS RDB column layout. |
 | `data/raw/series.json` | The daily time series included (id, statistic, period of record, label). |
@@ -30,10 +31,14 @@ parameter code **00060** (discharge, cubic feet per second), updated nightly.
 
 - **607** gaging stations: every Georgia station plus the Georgia-Florida
   border strip (streams, tidal streams, lake outlets)
-- **~5.42 million** daily discharge values, **1883-10-01 → 2026-07-09**
-- Statistic codes: daily **mean** (00003) at 484 stations; tidal-filtered and
-  max/min statistics (00001/00002/00021–00024) at 15 coastal Savannah-area
+- **~6.3 million** daily discharge values, **1883-10-01** to the present
+- Statistic codes: daily **mean** (00003) at most stations; tidal high/low and
+  max/min statistics (00001/00002/00021–00024) at the coastal Savannah-area
   stations where a daily mean is not published
+- **Tide-filtered** daily mean discharge (parameter 72137) at the tidal
+  Jacksonville-area stations in the border strip, offered alongside the daily
+  mean in the viewer's series menu: where the tide reverses the current, it is
+  the meaningful measure of net flow
 - Tidal stations include negative discharges (flow reversal on flood tide)
 
 ## Viewer features
