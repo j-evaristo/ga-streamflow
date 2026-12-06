@@ -89,6 +89,10 @@ class BudgetExhausted(ApiError):
     pass
 
 
+class QueryTimeout(ApiError):
+    """The API cancelled a query that ran past its time limit (60 s)."""
+
+
 def note(msg):
     """Warning that also shows up as an annotation on the GitHub Actions run."""
     prefix = "::warning::" if os.environ.get("GITHUB_ACTIONS") else "WARN: "
@@ -145,6 +149,8 @@ class Client:
                         body = e.read()[:300].decode("utf-8", "replace")
                     except (OSError, http.client.HTTPException, ValueError):
                         body = ""
+                    if "Long running query" in body:
+                        raise QueryTimeout(f"HTTP {e.code}: query cancelled for running too long")
                     raise ApiError(f"HTTP {e.code}: {body}")
                 last = f"HTTP {e.code}"
             except (urllib.error.URLError, TimeoutError, OSError,
@@ -179,9 +185,11 @@ class Client:
         return feats, True, pages
 
     def items_for_ids(self, collection, ids, params, id_field="monitoring_location_id"):
-        """Same query over a list of IDs, split into URL-sized chunks.
-        Returns (features, complete, single_page) where single_page means
-        every chunk came back in one page (no keyset paging involved)."""
+        """Same query over a list of IDs, split into chunks small enough for
+        the URL limit and for the API's query time limit (a cancelled chunk is
+        halved and retried). Returns (features, complete, single_page) where
+        single_page means every chunk came back in one page (no keyset paging
+        involved)."""
         feats, complete, single = [], True, True
         ids = list(ids)
         size = max(1, len(ids))
@@ -189,7 +197,7 @@ class Client:
             chunk = ids[:size]
             try:
                 got, ok, pages = self.items(collection, dict(params, **{id_field: ",".join(chunk)}))
-            except RequestTooLarge:
+            except (RequestTooLarge, QueryTimeout):
                 if size == 1:
                     raise
                 size = max(1, size // 2)
@@ -808,16 +816,17 @@ class Pipeline:
     # --- incremental -------------------------------------------------------
 
     def fetch_window(self, lo, hi, series):
-        """/daily rows with last_modified in [lo, hi]."""
+        """/daily rows with last_modified in [lo, hi], for every station in
+        the catalog. Queried by station chunks: a statewide state_code query
+        can run past the API's time limit (California's has since 2026-12-04),
+        while station chunks return in seconds. Series that appear between
+        metadata refreshes still arrive here, as unknown series at known
+        stations; new stations arrive through the nightly metadata."""
         interval = f"{lo:%Y-%m-%dT%H:%M:%SZ}/{hi:%Y-%m-%dT%H:%M:%SZ}"
         base = {"parameter_code": ",".join(self.parameters), "last_modified": interval,
                 "skipGeometry": "true", "properties": DAILY_PROPS}
-        feats, complete, _ = self.api.items("daily", dict(base, state_code=self.state_code))
-        extra_ids = sorted({i["mlid"] for i in series.values() if i["scope"] == "extra"})
-        if extra_ids:
-            more, ok, _ = self.api.items_for_ids("daily", extra_ids, base)
-            feats += more
-            complete = complete and ok
+        ids = sorted({i["mlid"] for i in series.values()})
+        feats, complete, _ = self.api.items_for_ids("daily", ids, base)
         return feats, complete
 
     def incremental(self, state, series):
